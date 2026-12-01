@@ -2,31 +2,8 @@ from utils.youtube_transcript_extractor import Extractor
 from utils.transcript_chunker import TranscriptChunker
 from utils.modle import Modle
 from vectorStore.vectorStore import VectorStoreManager
-
-import logging
-import os
-from datetime import datetime
-
-# Create logs directory
-os.makedirs("logs", exist_ok=True)
-
-# Create a separate log file for every execution
-log_filename = datetime.now().strftime("session_%Y%m%d_%H%M%S.txt")
-log_filepath = os.path.join("logs", log_filename)
-
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
-    handlers=[
-        logging.FileHandler(log_filepath, encoding="utf-8"),
-        logging.StreamHandler()
-    ],
-    force=True
-)
-
-logger = logging.getLogger(__name__)
-
+from utils.logger import logger
+logger=logger()  # Initialize the logger
 
 class ChatBot:
     def __init__(self):
