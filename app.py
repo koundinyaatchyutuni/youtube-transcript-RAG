@@ -1,37 +1,129 @@
-from utils.youtube_transcript_extractor import Extractor
-from utils.transcript_chunker import TranscriptChunker
-from utils.modle import Modle
-from vectorStore.vectorStore import VectorStoreManager
-from utils.logger import logger
-logger=logger()  # Initialize the logger
 
-class ChatBot:
-    def __init__(self):
-        self.llm=Modle()
-        self.vector_store=VectorStoreManager()
-    def process_youtube_video(self, video_url):
-        extractor = Extractor(video_url)
-        transcript = extractor.extract_transcript()
-        chunks = TranscriptChunker().chunk_transcript(transcript)
-        self.vector_store.delete_all_chunks()  # Clear existing chunks before adding new ones
-        self.vector_store.add_documents(chunks)
-    def chat(self, user_input):
-        relevant_chunks = self.vector_store.search_documents(user_input)
-        print(f"Retrieved {len(relevant_chunks)} relevant chunks for the question.")
-        logger.info(f"Retrieved {relevant_chunks} relevant chunks for the question.")
-        prompt=f"Answer the following question based on the provided context:\n\nContext:\n{''.join([chunk.page_content for chunk in relevant_chunks])}\n\nQuestion: {user_input}\n\nAnswer:"
-        response = self.llm.generate_response(prompt)
-        return response[0]["text"] if response else "I'm sorry, I couldn't generate a response based on the provided context."
+import streamlit as st
 
-if __name__ == "__main__":
-    chatbot = ChatBot()
-    video_url = input("Enter the YouTube video URL: ")
-    logger.info(f"Processing YouTube video: {video_url}")
-    chatbot.process_youtube_video(video_url)
-    logger.info("Video processing complete. You can now ask questions about the video.")
-    # logger.info("You can now ask questions about the video.")
-    user_input = input("Ask a question about the video: ")
-    logger.info(f"User question: {user_input}")
-    response = chatbot.chat(user_input)
-    logger.info(f"Generated response: {response}")
-    # print(response)    
+from main import ChatBot
+
+# ---------------- PAGE CONFIG ----------------
+
+st.set_page_config(
+    page_title="YouTube RAG Chatbot",
+    page_icon="🎥",
+    layout="wide"
+)
+
+# ---------------- SESSION STATE ----------------
+
+if "chatbot" not in st.session_state:
+    st.session_state.chatbot = ChatBot()
+
+if "video_processed" not in st.session_state:
+    st.session_state.video_processed = False
+
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+
+if "processing" not in st.session_state:
+    st.session_state.processing = False
+
+
+# ---------------- SIDEBAR ----------------
+
+with st.sidebar:
+    st.title("🎥 YouTube RAG")
+
+    st.markdown("### Process a YouTube Video")
+
+    video_url = st.text_input(
+        "Enter YouTube Video URL",
+        placeholder="https://www.youtube.com/watch?v=..."
+    )
+
+    if st.button("🚀 Process Video", use_container_width=True):
+
+        if not video_url.strip():
+            st.warning("Please enter a YouTube URL.")
+
+        else:
+            try:
+                with st.spinner("Extracting transcript and creating embeddings..."):
+
+                    st.session_state.chatbot.process_youtube_video(
+                        video_url
+                    )
+
+                st.session_state.video_processed = True
+                st.session_state.messages = []
+
+                st.success("Video processed successfully!")
+
+            except Exception as e:
+                st.error(f"Error processing video: {e}")
+
+    st.divider()
+
+    if st.session_state.video_processed:
+        st.success("Video ready for questions")
+
+    else:
+        st.info("Process a video to start chatting.")
+
+    if st.button("🗑️ Clear Chat", use_container_width=True):
+        st.session_state.messages = []
+        st.rerun()
+
+
+# ---------------- MAIN CHAT UI ----------------
+
+st.title("🎬 Chat with YouTube Videos")
+
+st.caption(
+    "Ask questions and get answers based on the video transcript."
+)
+
+if not st.session_state.video_processed:
+
+    st.info(
+        "👈 Enter a YouTube video URL in the sidebar "
+        "and click Process Video to get started."
+    )
+
+else:
+
+    # Display previous messages
+    for message in st.session_state.messages:
+
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+
+    # User input
+    user_input = st.chat_input("Ask something about the video...")
+
+    if user_input:
+
+        # Display user message
+        st.session_state.messages.append(
+            {"role": "user", "content": user_input}
+        )
+
+        with st.chat_message("user"):
+            st.markdown(user_input)
+
+        # Generate chatbot response
+        with st.chat_message("assistant"):
+
+            with st.spinner("Searching relevant transcript chunks..."):
+
+                try:
+                    response = st.session_state.chatbot.chat(user_input)
+
+                    st.markdown(response)
+
+                    st.session_state.messages.append(
+                        {
+                            "role": "assistant",
+                            "content": response
+                        }
+                    )
+
+                except Exception as e:
+                    st.error(f"Something went wrong: {e}")
